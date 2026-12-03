@@ -63,7 +63,7 @@ export function hydrateManufacturerRow(m: ManufacturerRow): HydratedManufacturer
     } catch {
       // ignore
     }
-    return s.category_slug;
+    return s.category_slug === 't-shirt' ? 'tshirt-printing' : s.category_slug;
   });
 
   const rawTier = (m.price_tier || 'standard').toLowerCase();
@@ -114,7 +114,7 @@ const DEFAULT_CATEGORY_CONFIG: Record<
   string,
   { formats: string[]; materials: string[]; machineName: string; machineSpecs: string }
 > = {
-  't-shirt': {
+  'tshirt-printing': {
     formats: ['PNG', 'JPG', 'SVG', 'PDF'],
     materials: ['220 GSM Egyptian Cotton', '340 GSM Heavy Fleece'],
     machineName: 'DTF & Screen Apparel Line',
@@ -149,7 +149,16 @@ export function ensureManufacturerDefaultCapabilities(
 
   if (existingCount === 0) {
     const validRequested = Array.isArray(requestedCategories)
-      ? [...new Set(requestedCategories.map((c) => String(c).trim()).filter((c) => c in DEFAULT_CATEGORY_CONFIG))]
+      ? [
+          ...new Set(
+            requestedCategories
+              .map((c) => {
+                const trimmed = String(c).trim();
+                return trimmed === 't-shirt' ? 'tshirt-printing' : trimmed;
+              })
+              .filter((c) => c in DEFAULT_CATEGORY_CONFIG)
+          ),
+        ]
       : [];
     const categories = validRequested.length > 0 ? validRequested : Object.keys(DEFAULT_CATEGORY_CONFIG);
 
@@ -523,6 +532,11 @@ router.patch(
 
     db.prepare('UPDATE manufacturers SET approval_status = ? WHERE id = ?').run(normalizedStatus, mfg.id);
     if (normalizedStatus === 'approved') {
+      if (mfg.badge_title === 'Pending Verification') {
+        db.prepare(
+          "UPDATE manufacturers SET badge_title = 'Verified Workshop', badge_title_ar = 'ورشة معتمدة' WHERE id = ?"
+        ).run(mfg.id);
+      }
       ensureManufacturerDefaultCapabilities(db, mfg.id, undefined, mfg.governorate);
     }
     const updated = db.prepare('SELECT * FROM manufacturers WHERE id = ?').get(mfg.id) as unknown as ManufacturerRow;

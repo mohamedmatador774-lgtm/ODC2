@@ -101,7 +101,7 @@ function mapManufacturerToPendingAudit(mfg: EgyptianManufacturer): PendingWorksh
   const cats =
     mfg.categories.length > 0
       ? mfg.categories
-      : (['t-shirt', '3d-printing', 'cnc-machining'] as ManufacturingCategory[]);
+      : (['tshirt-printing', '3d-printing', 'cnc-machining'] as ManufacturingCategory[]);
   const catSummary = cats.join(', ');
   return {
     id: mfg.id,

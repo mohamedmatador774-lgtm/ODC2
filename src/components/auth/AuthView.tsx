@@ -53,7 +53,7 @@ export const AuthView: React.FC = () => {
   const [governorate, setGovernorate] = useState('Cairo');
   const [city, setCity] = useState('Maadi');
   const [signupCategories, setSignupCategories] = useState<string[]>([
-    't-shirt',
+    'tshirt-printing',
     '3d-printing',
     'cnc-machining',
   ]);
@@ -454,7 +454,7 @@ export const AuthView: React.FC = () => {
                       </label>
                       <div className="flex flex-wrap gap-2">
                         {[
-                          { id: 't-shirt', en: 'T-Shirts & Apparel', ar: 'تيشرتات وملابس' },
+                          { id: 'tshirt-printing', en: 'T-Shirts & Apparel', ar: 'تيشرتات وملابس' },
                           { id: '3d-printing', en: '3D Printing', ar: 'طباعة 3D' },
                           { id: 'cnc-machining', en: 'CNC Machining', ar: 'تصنيع CNC' },
                         ].map((cat) => {
