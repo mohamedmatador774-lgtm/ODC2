@@ -110,6 +110,80 @@ export function hydrateManufacturerRow(m: ManufacturerRow): HydratedManufacturer
   };
 }
 
+const DEFAULT_CATEGORY_CONFIG: Record<
+  string,
+  { formats: string[]; materials: string[]; machineName: string; machineSpecs: string }
+> = {
+  't-shirt': {
+    formats: ['PNG', 'JPG', 'SVG', 'PDF'],
+    materials: ['220 GSM Egyptian Cotton', '340 GSM Heavy Fleece'],
+    machineName: 'DTF & Screen Apparel Line',
+    machineSpecs: 'DTF, DTG & Screen Printing',
+  },
+  '3d-printing': {
+    formats: ['STL', 'OBJ', '3MF'],
+    materials: ['PLA+', 'PETG', 'ABS', 'Nylon PA-CF'],
+    machineName: 'Industrial FDM / SLA Printer',
+    machineSpecs: '250x250x250 mm build envelope',
+  },
+  'cnc-machining': {
+    formats: ['STEP', 'STP', 'STL', 'IGES'],
+    materials: ['Al 6061-T6', 'Steel 1045', 'Brass'],
+    machineName: '3-Axis CNC Machining Center',
+    machineSpecs: '±0.05 mm industrial tolerance',
+  },
+};
+
+/** Seeds default services, materials, machines, and hub coordinates if a workshop has none yet. */
+export function ensureManufacturerDefaultCapabilities(
+  db: ReturnType<typeof getDb>,
+  manufacturerId: string,
+  requestedCategories?: unknown[],
+  governorate?: string
+): void {
+  const existingCount = (
+    db
+      .prepare('SELECT COUNT(*) as c FROM manufacturer_services WHERE manufacturer_id = ?')
+      .get(manufacturerId) as { c: number }
+  ).c;
+
+  if (existingCount === 0) {
+    const validRequested = Array.isArray(requestedCategories)
+      ? [...new Set(requestedCategories.map((c) => String(c).trim()).filter((c) => c in DEFAULT_CATEGORY_CONFIG))]
+      : [];
+    const categories = validRequested.length > 0 ? validRequested : Object.keys(DEFAULT_CATEGORY_CONFIG);
+
+    const insSvc = db.prepare(
+      'INSERT INTO manufacturer_services (id, manufacturer_id, category_slug, supported_formats_json) VALUES (?, ?, ?, ?)'
+    );
+    const insMat = db.prepare(
+      'INSERT INTO manufacturer_materials (id, manufacturer_id, category_slug, material_name, unit_rate_egp) VALUES (?, ?, ?, ?, ?)'
+    );
+    const insMac = db.prepare(
+      'INSERT INTO manufacturer_machines (id, manufacturer_id, machine_name, specs) VALUES (?, ?, ?, ?)'
+    );
+
+    const seenMaterials = new Set<string>();
+    categories.forEach((cat, idx) => {
+      const cfg = DEFAULT_CATEGORY_CONFIG[cat];
+      insSvc.run(`${manufacturerId}-svc-${idx}-${crypto.randomUUID().slice(0, 4)}`, manufacturerId, cat, JSON.stringify(cfg.formats));
+      insMac.run(`${manufacturerId}-mac-${idx}-${crypto.randomUUID().slice(0, 4)}`, manufacturerId, cfg.machineName, cfg.machineSpecs);
+      cfg.materials.forEach((mat, mIdx) => {
+        if (seenMaterials.has(mat)) return;
+        seenMaterials.add(mat);
+        insMat.run(`${manufacturerId}-mat-${idx}-${mIdx}-${crypto.randomUUID().slice(0, 4)}`, manufacturerId, cat, mat, 150);
+      });
+    });
+  }
+
+  if (governorate) {
+    const coords = EGYPT_HUB_COORDS[governorate] || EGYPT_HUB_COORDS.Cairo;
+    db.prepare(
+      'UPDATE manufacturers SET latitude = COALESCE(latitude, ?), longitude = COALESCE(longitude, ?) WHERE id = ?'
+    ).run(coords.lat, coords.lng, manufacturerId);
+  }
+}
+
 /** GET /api/manufacturers — Public approved Egyptian manufacturers directory. */
 router.get('/manufacturers', (_req, res: Response) => {
   const db = getDb();
@@ -118,6 +192,20 @@ router.get('/manufacturers', (_req, res: Response) => {
     .all() as unknown as ManufacturerRow[];
   res.json({ manufacturers: rows.map(hydrateManufacturerRow) });
 });
+
+/** GET /api/admin/manufacturers/pending — Admin list of workshops awaiting verification. */
+router.get(
+  '/admin/manufacturers/pending',
+  requireAuth,
+  requireRole('admin'),
+  (_req: AuthenticatedRequest, res: Response) => {
+    const db = getDb();
+    const rows = db
+      .prepare("SELECT * FROM manufacturers WHERE approval_status = 'pending' ORDER BY rowid DESC")
+      .all() as unknown as ManufacturerRow[];
+    res.json({ manufacturers: rows.map(hydrateManufacturerRow) });
+  }
+);
 
 /** POST /api/manufacturers/match — 7-Factor Weighted Compatibility Matching Engine. */
 router.post('/manufacturers/match', (req, res: Response) => {
@@ -434,6 +522,9 @@ router.patch(
     }
 
     db.prepare('UPDATE manufacturers SET approval_status = ? WHERE id = ?').run(normalizedStatus, mfg.id);
+    if (normalizedStatus === 'approved') {
+      ensureManufacturerDefaultCapabilities(db, mfg.id, undefined, mfg.governorate);
+    }
     const updated = db.prepare('SELECT * FROM manufacturers WHERE id = ?').get(mfg.id) as unknown as ManufacturerRow;
     res.json({ manufacturer: hydrateManufacturerRow(updated) });
   }

@@ -52,6 +52,20 @@ export const AuthView: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [governorate, setGovernorate] = useState('Cairo');
   const [city, setCity] = useState('Maadi');
+  const [signupCategories, setSignupCategories] = useState<string[]>([
+    't-shirt',
+    '3d-printing',
+    'cnc-machining',
+  ]);
+
+  const toggleSignupCategory = (slug: string) => {
+    setSignupCategories((prev) => {
+      if (prev.includes(slug)) {
+        return prev.length > 1 ? prev.filter((item) => item !== slug) : prev;
+      }
+      return [...prev, slug];
+    });
+  };
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -76,6 +90,7 @@ export const AuthView: React.FC = () => {
           companyName,
           governorate,
           city,
+          categories: signupRole === 'manufacturer' ? signupCategories : undefined,
         });
       } else {
         const res = await authApi.forgotPassword(email);
@@ -431,6 +446,34 @@ export const AuthView: React.FC = () => {
                             className="w-full pl-9 pr-3 rtl:pr-9 rtl:pl-3 py-2.5 rounded-xl bg-white border border-outline-variant text-xs text-charcoal focus:outline-none focus:border-burgundy"
                           />
                         </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-charcoal mb-1.5">
+                        {t('Workshop Specialties', 'تخصصات الورشة')}
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          { id: 't-shirt', en: 'T-Shirts & Apparel', ar: 'تيشرتات وملابس' },
+                          { id: '3d-printing', en: '3D Printing', ar: 'طباعة 3D' },
+                          { id: 'cnc-machining', en: 'CNC Machining', ar: 'تصنيع CNC' },
+                        ].map((cat) => {
+                          const active = signupCategories.includes(cat.id);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleSignupCategory(cat.id)}
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-heading font-bold border transition-colors ${
+                                active
+                                  ? 'bg-burgundy text-white border-burgundy'
+                                  : 'bg-white text-charcoal-muted border-outline-variant hover:border-burgundy'
+                              }`}
+                            >
+                              {t(cat.en, cat.ar)}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>

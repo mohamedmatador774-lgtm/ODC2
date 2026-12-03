@@ -330,6 +330,29 @@ export const ManufacturerPortal: React.FC = () => {
         </div>
       </div>
 
+      {profile?.approvalStatus === 'pending' && (
+        <div className="p-4 rounded-2xl bg-mfg-warning-bg border border-mfg-warning/30 text-xs text-on-warning-container flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span className="font-heading font-bold">
+              {t('Workshop Pending Platform Approval', 'الورشة بانتظار اعتماد إدارة المنصة')}
+            </span>
+            <span className="block sm:inline sm:ml-2 rtl:sm:mr-2 text-[11px]">
+              {t(
+                'Switch to Admin from the top menu and click "Approve Workshop" so customers can find your workshop in the Marketplace.',
+                'لن تظهر الورشة للعملاء إلا بعد اعتمادها — يمكنك الدخول كـ Admin من القائمة العلوية والضغط على "اعتماد الورشة".'
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('capabilities')}
+            className="px-3 py-1.5 rounded-lg bg-white border border-outline-variant font-heading font-bold text-[11px] text-charcoal hover:border-burgundy shrink-0"
+          >
+            {t('Review Specialties', 'مراجعة التخصصات')}
+          </button>
+        </div>
+      )}
+
       {/* 5 Overview KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="p-4 rounded-2xl bg-white border border-outline-variant shadow-subtle">

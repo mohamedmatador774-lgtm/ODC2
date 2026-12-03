@@ -97,6 +97,27 @@ const INITIAL_PENDING_WORKSHOPS: PendingWorkshopAuditItem[] = [
   },
 ];
 
+function mapManufacturerToPendingAudit(mfg: EgyptianManufacturer): PendingWorkshopAuditItem {
+  const cats =
+    mfg.categories.length > 0
+      ? mfg.categories
+      : (['t-shirt', '3d-printing', 'cnc-machining'] as ManufacturingCategory[]);
+  const catSummary = cats.join(', ');
+  return {
+    id: mfg.id,
+    name: mfg.name,
+    nameAr: mfg.nameAr || mfg.name,
+    locationEn: `${mfg.city}, ${mfg.governorate}`,
+    locationAr: `${mfg.cityAr || mfg.city}، ${mfg.governorateAr || mfg.governorate}`,
+    capabilitiesEn: mfg.machines.map((mc) => mc.name).join(' • ') || catSummary,
+    capabilitiesAr: mfg.aboutAr || catSummary,
+    governorate: mfg.governorate,
+    governorateAr: mfg.governorateAr || mfg.governorate,
+    categories: cats,
+    startingPriceEgp: mfg.indicativeStartingPriceEgp || 150,
+  };
+}
+
 function readInitialQuery(): { view: AppView; lang: Language; heroV1: boolean } {
   if (typeof window === 'undefined') {
     return { view: 'landing', lang: 'en', heroV1: false };
@@ -374,6 +395,7 @@ interface AppContextType {
     companyName?: string;
     governorate?: string;
     city?: string;
+    categories?: string[];
   }) => Promise<void>;
   logout: () => void;
   projects: Project[];
@@ -567,12 +589,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications((prev) => [newNotif, ...prev.slice(0, 9)]);
   }, []);
 
-  const loadAuthenticatedData = useCallback(async () => {
+  const loadAuthenticatedData = useCallback(async (roleOverride?: UserRole) => {
     try {
-      const [projRes, quoRes, ordRes] = await Promise.all([
+      const [projRes, quoRes, ordRes, mfgRes] = await Promise.all([
         platformApi.getProjects(),
         platformApi.getQuotations(),
         platformApi.getOrders(),
+        platformApi.getManufacturers().catch(() => null),
       ]);
       if (projRes.projects.length > 0) {
         setProjects(projRes.projects);
@@ -582,6 +605,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setQuotations(quoRes.quotations);
       setOrders(ordRes.orders);
+      if (mfgRes && mfgRes.manufacturers.length > 0) {
+        setManufacturers(mfgRes.manufacturers);
+      }
+      if (roleOverride === 'admin') {
+        try {
+          const pendingRes = await platformApi.getPendingManufacturers();
+          const realPending = pendingRes.manufacturers.map(mapManufacturerToPendingAudit);
+          const realIds = new Set(realPending.map((item) => item.id));
+          setPendingWorkshops([
+            ...realPending,
+            ...INITIAL_PENDING_WORKSHOPS.filter((item) => !realIds.has(item.id)),
+          ]);
+        } catch {
+          // Retain current pending queue if endpoint unreachable
+        }
+      }
     } catch {
       // Retain existing state if API call fails transiently
     }
@@ -606,7 +645,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (mounted) {
             setCurrentUser(user);
             setUserRole(user.role);
-            await loadAuthenticatedData();
+            await loadAuthenticatedData(user.role);
           }
         } catch {
           setStoredToken(null);
@@ -742,7 +781,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStoredToken(token);
     setCurrentUser(user);
     setUserRole(user.role);
-    await loadAuthenticatedData();
+    await loadAuthenticatedData(user.role);
     const redirected = await applyPostAuthRedirect(user);
     if (!redirected) {
       setActiveView(getRoleHomeView(user.role));
@@ -805,12 +844,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     companyName?: string;
     governorate?: string;
     city?: string;
+    categories?: string[];
   }) => {
     const { token, user } = await authApi.signup(payload);
     setStoredToken(token);
     setCurrentUser(user);
     setUserRole(user.role);
-    await loadAuthenticatedData();
+    await loadAuthenticatedData(user.role);
     const redirected = await applyPostAuthRedirect(user);
     if (!redirected) {
       setActiveView(getRoleHomeView(user.role));
@@ -978,6 +1018,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const item = pendingWorkshops.find((w) => w.id === id);
     if (!item) return;
     setPendingWorkshops((prev) => prev.filter((w) => w.id !== id));
+
+    const applyApprovedManufacturer = (approvedMfg: EgyptianManufacturer) => {
+      setManufacturers((prev) => [
+        approvedMfg,
+        ...prev.filter((existing) => existing.id !== approvedMfg.id),
+      ]);
+      addNotification({
+        type: 'success',
+        title: language === 'ar' ? 'تم اعتماد الورشة بنجاح' : 'Workshop Approved',
+        message:
+          language === 'ar'
+            ? `تمت إضافة "${approvedMfg.nameAr || item.nameAr}" إلى دليل المصانع المعتمدة.`
+            : `"${approvedMfg.name || item.name}" has been verified and published to the marketplace.`,
+      });
+    };
+
+    if (!id.startsWith('mfg-audit-')) {
+      platformApi
+        .updateManufacturerStatus(id, 'approved')
+        .then((res) => {
+          applyApprovedManufacturer(res.manufacturer);
+        })
+        .catch(() => {
+          setPendingWorkshops((prev) => [item, ...prev]);
+          addNotification({
+            type: 'warning',
+            title: language === 'ar' ? 'تعذر اعتماد الورشة' : 'Approval Failed',
+            message:
+              language === 'ar'
+                ? 'تعذر تحديث حالة الورشة على الخادم.'
+                : 'Could not update workshop approval status on the server.',
+          });
+        });
+      return;
+    }
+
     const approvedMfg: EgyptianManufacturer = {
       id: item.id,
       name: item.name,
@@ -1009,21 +1085,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       about: item.capabilitiesEn,
       aboutAr: item.capabilitiesAr,
     };
-    setManufacturers((prev) => [approvedMfg, ...prev]);
-    addNotification({
-      type: 'success',
-      title: language === 'ar' ? 'تم اعتماد الورشة بنجاح' : 'Workshop Approved',
-      message:
-        language === 'ar'
-          ? `تمت إضافة "${item.nameAr}" إلى دليل المصانع المعتمدة.`
-          : `"${item.name}" has been verified and published to the marketplace.`,
-    });
+    applyApprovedManufacturer(approvedMfg);
   };
 
   const rejectWorkshop = (id: string) => {
     const item = pendingWorkshops.find((w) => w.id === id);
     if (!item) return;
     setPendingWorkshops((prev) => prev.filter((w) => w.id !== id));
+
+    if (!id.startsWith('mfg-audit-')) {
+      platformApi.updateManufacturerStatus(id, 'rejected').catch(() => {
+        // Ignore if transient error
+      });
+    }
+
     addNotification({
       type: 'warning',
       title: language === 'ar' ? 'تم رفض طلب الاعتماد' : 'Workshop Application Declined',
@@ -1290,7 +1365,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // ignore
     }
     if (currentUser) {
-      await loadAuthenticatedData();
+      await loadAuthenticatedData(currentUser.role);
     }
   };
 

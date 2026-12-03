@@ -9,6 +9,8 @@ import {
   type AuthenticatedRequest,
   type UserRole,
 } from '../utils/auth.js';
+import { ensureManufacturerDefaultCapabilities } from './manufacturers.js';
+import { EGYPT_HUB_COORDS } from '../services/matchingEngine.js';
 
 const router = Router();
 
@@ -53,6 +55,7 @@ router.post('/signup', (req, res: Response) => {
     companyName = '',
     governorate = 'Cairo',
     city = 'Maadi',
+    categories = [],
   } = req.body ?? {};
 
   if (!email || typeof email !== 'string' || !email.includes('@')) {
@@ -93,12 +96,13 @@ router.post('/signup', (req, res: Response) => {
   if (role === 'manufacturer') {
     manufacturerId = `mfg-${crypto.randomUUID().slice(0, 8)}`;
     const bizName = companyName.trim() || `${fullName.trim()} Workshop`;
+    const coords = EGYPT_HUB_COORDS[String(governorate)] || EGYPT_HUB_COORDS.Cairo;
     db.prepare(`
       INSERT INTO manufacturers (
         id, owner_profile_id, business_name, business_name_ar, badge_title, badge_title_ar,
         about, about_ar, governorate, governorate_ar, city, city_ar,
-        approval_status, is_demo, contact_email, contact_phone, logo_emoji
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, '🏭')
+        latitude, longitude, approval_status, is_demo, contact_email, contact_phone, logo_emoji
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, '🏭')
     `).run(
       manufacturerId,
       userId,
@@ -112,8 +116,16 @@ router.post('/signup', (req, res: Response) => {
       governorate,
       city,
       city,
+      coords.lat,
+      coords.lng,
       normalizedEmail,
       phone || '+20 10 0000 0000'
+    );
+    ensureManufacturerDefaultCapabilities(
+      db,
+      manufacturerId,
+      Array.isArray(categories) ? categories : undefined,
+      String(governorate)
     );
   }
 

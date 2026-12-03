@@ -53,6 +53,7 @@ export const authApi = {
     companyName?: string;
     governorate?: string;
     city?: string;
+    categories?: string[];
   }) =>
     apiRequest<{ token: string; user: AuthUser }>('/auth/signup', {
       method: 'POST',
@@ -86,6 +87,16 @@ export interface ChatHistoryTurn {
 export const platformApi = {
   health: () => apiRequest<{ status: string; database: string; manufacturersCount: number; aiConfigured: boolean }>('/health'),
   getManufacturers: () => apiRequest<{ manufacturers: EgyptianManufacturer[] }>('/manufacturers'),
+  getPendingManufacturers: () =>
+    apiRequest<{ manufacturers: EgyptianManufacturer[] }>('/admin/manufacturers/pending'),
+  updateManufacturerStatus: (id: string, approvalStatus: 'pending' | 'approved' | 'rejected') =>
+    apiRequest<{ manufacturer: EgyptianManufacturer }>(
+      `/manufacturers/${encodeURIComponent(id)}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ approvalStatus }),
+      }
+    ),
   matchManufacturers: (payload: {
     category: string;
     material: string;
