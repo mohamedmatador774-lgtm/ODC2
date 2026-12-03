@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { authApi } from '../../services/api';
+import { UserRole } from '../../types';
 
 const EGYPT_GOVERNORATES = [
   'Cairo',
@@ -36,6 +37,7 @@ export const AuthView: React.FC = () => {
     setAuthMode,
     authPromptReason,
     loginWithCredentials,
+    switchDemoRole,
     registerAccount,
     t,
     language,
@@ -86,17 +88,28 @@ export const AuthView: React.FC = () => {
     }
   };
 
+  const DEMO_ROLE_BY_EMAIL: Record<string, UserRole> = {
+    'customer@masna3ak.eg': 'customer',
+    'nile.cnc@masna3ak.eg': 'manufacturer',
+    'admin@masna3ak.eg': 'admin',
+  };
+
   const handleDemoLogin = async (demoEmail: string) => {
     setErrorMsg(null);
     setSubmitting(true);
     try {
       await loginWithCredentials(demoEmail, 'Masna3ak2026!');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not reach backend server. Ensure `npm run dev` is running.'
-      );
+      const demoRole = DEMO_ROLE_BY_EMAIL[demoEmail.toLowerCase()];
+      if (demoRole) {
+        await switchDemoRole(demoRole);
+      } else {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Could not reach backend server. Ensure `npm run dev` is running.'
+        );
+      }
     } finally {
       setSubmitting(false);
     }

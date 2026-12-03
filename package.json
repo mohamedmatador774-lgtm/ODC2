@@ -7,9 +7,13 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:client": "vite",
     "dev:server": "tsx watch server/index.ts",
+    "start": "tsx server/index.ts",
     "build": "tsc && vite build",
     "typecheck:server": "tsc -p server/tsconfig.json --noEmit",
     "preview": "vite preview"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   },
   "dependencies": {
     "@botpress/webchat-client": "^0.8.0",
@@ -23,7 +27,8 @@
     "react-dom": "^18.3.1",
     "recharts": "^2.15.0",
     "tailwind-merge": "^2.5.4",
-    "three": "^0.160.0"
+    "three": "^0.160.0",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",
@@ -38,7 +43,6 @@
     "concurrently": "^10.0.7",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",
-    "tsx": "^4.23.15",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
   }

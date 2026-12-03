@@ -1,4 +1,6 @@
 import './loadEnv.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import { getDb } from './db/database.js';
@@ -25,6 +27,19 @@ app.use('/api/quotations', quotationRoutes);
 app.use('/api', manufacturerRoutes);
 app.use('/api', platformRoutes);
 
+// Serve built Vite frontend in production (e.g. Railway) alongside /api routes
+const distDir = path.resolve(process.cwd(), 'dist');
+const indexHtmlPath = path.join(distDir, 'index.html');
+if (fs.existsSync(indexHtmlPath)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+      return next();
+    }
+    res.sendFile(indexHtmlPath);
+  });
+}
+
 app.listen(PORT, () => {
-  console.log(`[Masna3ak API] Running on http://localhost:${PORT}`);
+  console.log(`[Masna3ak Server] Running on port ${PORT}`);
 });
